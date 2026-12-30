@@ -20,7 +20,7 @@ A personal agent that runs on a Fly.io Sprite. You talk to it (or type), it repl
    export LLM_BASE_URL="<your LLM connector URL>/v1"
    export LLM_MODEL="<model name>"
    export DEEPGRAM_BASE_URL="<your Deepgram connector URL>"      # optional: voice
-   export PINECONE_HOST="<your Pinecone index host URL>"         # optional: cloud memory
+   export PINECONE_HOST="<Sprites Pinecone gateway URL for the index>"     # optional: cloud memory, e.g. http://sprite.internal/v1/gateway/pinecone/<id>/indexes/hackmas-memory
    ```
 4. Run it:
    ```
@@ -37,5 +37,5 @@ A personal agent that runs on a Fly.io Sprite. You talk to it (or type), it repl
 ## Notes
 
 - Without `DEEPGRAM_BASE_URL` the agent is text-only. Without `PINECONE_HOST` it uses local keyword memory on the Sprite's disk.
-- Pinecone calls use integrated inference (Pinecone embeds the text), so no separate embedding key is needed.
+- Pinecone uses the Documents API (version 2026-10). The index has a `chunk_text` field with integrated embedding, so Pinecone embeds the text and no separate embedding key is needed. Every memory is also kept in the local file, so recall still works while Pinecone is indexing a new memory.
 - The connector call formats are unverified against the live gateway. If a call fails, the server logs the provider's error response.

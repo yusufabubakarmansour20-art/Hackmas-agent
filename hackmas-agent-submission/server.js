@@ -61,13 +61,15 @@ function searchLocal(query, k = 5) {
 }
 
 async function pineconeRequest(method, route, body) {
+  // PINECONE_HOST is the connector gateway for one index, e.g.
+  // http://sprite.internal/v1/gateway/pinecone/<id>/indexes/hackmas-memory
   const res = await fetch(`${PINECONE_HOST}${route}`, {
     method,
     headers: {
-      'X-Pinecone-API-Version': '2025-04',
-      'Content-Type': body && typeof body === 'string' ? 'application/x-ndjson' : 'application/json',
+      'X-Pinecone-Api-Version': '2026-10',
+      'Content-Type': 'application/json',
     },
-    body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`Pinecone ${res.status}: ${await res.text()}`);
   return res.json();
@@ -79,27 +81,46 @@ async function remember(text) {
   all.push(entry);
   saveMemories(all);
   if (PINECONE_HOST) {
-    // Integrated-inference upsert: Pinecone embeds the "text" field itself.
-    const line = JSON.stringify({ _id: entry.id, text: entry.text, ts: entry.ts }) + '\n';
-    await pineconeRequest('POST', `/records/namespaces/${PINECONE_NAMESPACE}/upsert`, line);
+    // Documents API: the index embeds chunk_text on write (integrated embedding).
+    try {
+      await pineconeRequest('POST', `/namespaces/${PINECONE_NAMESPACE}/documents/upsert`, {
+        documents: [{ _id: entry.id, chunk_text: entry.text, ts: entry.ts }],
+      });
+    } catch (err) {
+      console.error('Pinecone save failed, kept in local memory:', err.message);
+    }
   }
   return entry;
 }
 
 async function recall(query, k = 5) {
-  if (PINECONE_HOST) {
-    try {
-      const data = await pineconeRequest('POST', `/records/namespaces/${PINECONE_NAMESPACE}/search`, {
-        query: { inputs: { text: query }, top_k: k },
-        fields: ['text', 'ts'],
-      });
-      const hits = data?.result?.hits || [];
-      return hits.map((h) => ({ text: h.fields?.text || '', ts: h.fields?.ts || 0 }));
-    } catch (err) {
-      console.error('Pinecone recall failed, using local memory:', err.message);
+  const local = searchLocal(query, k);
+  if (!PINECONE_HOST) return local;
+  let remote = [];
+  try {
+    const data = await pineconeRequest('POST', `/namespaces/${PINECONE_NAMESPACE}/documents/search`, {
+      score_by: [{ type: 'embed', fields: ['chunk_text'], query }],
+      top_k: k,
+      include_fields: ['chunk_text', 'ts'],
+    });
+    const hits = data?.matches || data?.documents || data?.results || data?.hits || [];
+    remote = hits.map((h) => {
+      const f = h.fields || h;
+      return { text: f.chunk_text || '', ts: f.ts || 0 };
+    }).filter((m) => m.text);
+  } catch (err) {
+    console.error('Pinecone recall failed, using local memory:', err.message);
+  }
+  // Merge both sources so a memory is found even before Pinecone finishes indexing it.
+  const seen = new Set();
+  const merged = [];
+  for (const m of [...remote, ...local]) {
+    if (!seen.has(m.text)) {
+      seen.add(m.text);
+      merged.push(m);
     }
   }
-  return searchLocal(query, k);
+  return merged.slice(0, k);
 }
 
 // ---------- Conversation ----------
