@@ -1,0 +1,25 @@
+# fly.toml app configuration file generated for hackmas-agent-yusuf on 2026-12-29T10:48:36Z
+#
+# See https://docs.fly.io/reference/configuration for information about how to use this file.
+#
+
+app = 'hackmas-agent-yusuf'
+primary_region = 'fra'
+
+[build]
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = 'stop'
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+[[vm]]
+  memory = '512mb'
+  cpu_kind = 'shared'
+  cpus = 1
+
+[env]
+  LLM_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai'
+  LLM_MODEL = 'gemini-3.1-flash-lite'

@@ -1,0 +1,9 @@
+{
+  "name": "hackmas-agent",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Hack-mas personal agent: voice + memory",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" }
+}
